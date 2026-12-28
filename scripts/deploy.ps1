@@ -11,6 +11,28 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Invoke-LabCompose([string]$File) {
+    if ($script:StandaloneCompose) {
+        & docker-compose -f $File up -d
+    } else {
+        & docker compose -f $File up -d
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Compose failed for $File (exit $LASTEXITCODE)"
+    }
+}
+
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker CLI required.' }
+& docker compose version *> $null
+$script:StandaloneCompose = $LASTEXITCODE -ne 0
+if ($script:StandaloneCompose) {
+    if (-not (Get-Command docker-compose -ErrorAction SilentlyContinue)) { throw 'Docker Compose required.' }
+    & docker-compose version | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Docker Compose version check failed.' }
+}
+& docker info | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Docker engine unavailable.' }
+
 function Write-Log([string]$Message) {
     Write-Host "[+] $Message" -ForegroundColor Green
 }
@@ -30,23 +52,13 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Err "Docker is not installed or not in PATH. Please install Docker Desktop."
 }
 
-# Check docker compose
-$composeCmd = "docker compose"
-try {
-    & docker compose version | Out-Null
-} catch {
-    if (Get-Command docker-compose -ErrorAction SilentlyContinue) {
-        $composeCmd = "docker-compose"
-    } else {
-        Write-Err "Docker Compose not found. Please install Docker Compose v2."
-    }
-}
-
 # 2. Create SOC docker network
 Write-Log "Ensuring Docker network 'soc-network' exists..."
-$existingNet = docker network ls --filter name=soc-network --format "{{.Name}}"
+$existingNet = docker network ls --filter name=^soc-network$ --format "{{.Name}}"
+if ($LASTEXITCODE -ne 0) { throw "Docker network operation failed." }
 if (-not $existingNet) {
     docker network create soc-network
+    if ($LASTEXITCODE -ne 0) { throw "Docker network operation failed." }
     Write-Log "Created network: soc-network"
 } else {
     Write-Warn "Network 'soc-network' already exists."
@@ -67,10 +79,10 @@ function Deploy-ComposeService([string]$name, [string]$file) {
     Write-Log "Deploying $name..."
     $filePath = Join-Path $dockerDir $file
     if (-not (Test-Path $filePath)) {
-        Write-Warn "File not found: $filePath. Skipping $name."
+        throw "Missing required Compose file $filePath"
         return
     }
-    docker compose -f $filePath up -d
+    Invoke-LabCompose $filePath
     Write-Log "$name deployment command completed."
 }
 

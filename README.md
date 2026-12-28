@@ -372,6 +372,8 @@ Run the decision engine with local, private LLM inference via Ollama.
 #### 1. Start Ollama with Docker:
 
 ```bash
+# The standalone stack shares a network with the other tiers.
+docker network inspect soc-network >/dev/null 2>&1 || docker network create soc-network
 docker compose -f docker/docker-compose.ollama.yml up -d
 ```
 
