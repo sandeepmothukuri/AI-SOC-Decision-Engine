@@ -5,8 +5,6 @@ observables with Cortex, performs deterministic/LLM-assisted triage, and
 creates analyst-reviewable TheHive cases.
 """
 
-from __future__ import annotations
-
 import logging
 import os
 import time
@@ -18,7 +16,7 @@ from config import Config
 from cortex_client import CortexClient
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from feedback import FeedbackSubmission
 from metrics import metrics_registry
 from pydantic import BaseModel
@@ -86,6 +84,10 @@ def create_app(config: Optional[Config] = None) -> FastAPI:
 
     class QueryRequest(BaseModel):
         question: str
+
+    @app.get("/", include_in_schema=False)
+    async def docs_redirect():
+        return RedirectResponse("/docs")
 
     @app.get("/health")
     async def health():
