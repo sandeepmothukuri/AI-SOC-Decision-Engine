@@ -11,17 +11,17 @@ warn() { echo -e "${YELLOW}[!]${NC} $1"; }
 err() { echo -e "[-] $1"; exit 1; }
 
 if docker compose version >/dev/null 2>&1; then
-    DC="docker compose"
+    DC=(docker compose)
 elif command -v docker-compose >/dev/null 2>&1; then
-    DC="docker-compose"
+    DC=(docker-compose)
 else
-    DC=""
+    DC=()
 fi
 
 check_requirements() {
     log "Checking requirements..."
     command -v docker >/dev/null 2>&1 || err "Docker not found. Install Docker first."
-    [ -n "$DC" ] || err "Docker Compose not found. Install docker compose (v2)."
+    (( ${#DC[@]} > 0 )) || err "Docker Compose not found. Install docker compose (v2)."
 
     if command -v free >/dev/null 2>&1; then
         TOTAL_MEM=$(free -g | awk '/^Mem:/{print $2}')
@@ -44,14 +44,14 @@ set_system_params() {
 
 create_network() {
     log "Creating SOC network..."
-    docker network create soc-network 2>/dev/null || warn "Network 'soc-network' already exists"
+    docker network inspect soc-network >/dev/null 2>&1 || docker network create soc-network || err "Cannot create soc-network"
 }
 
 deploy_service() {
     local name=$1
     local file=$2
     log "Deploying $name..."
-    $DC -f "$file" up -d
+    "${DC[@]}" -f "$file" up -d
     log "$name deployment command completed"
 }
 
